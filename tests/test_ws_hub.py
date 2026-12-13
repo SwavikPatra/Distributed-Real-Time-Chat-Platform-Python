@@ -21,6 +21,9 @@ class FakeBus:
     async def publish(self, group_id: str, payload: bytes) -> None:
         self.published.append((group_id, payload))
 
+    async def online_users(self, group_id: str) -> list[str]:
+        return []
+
 
 class FakeClient:
     def __init__(self) -> None:

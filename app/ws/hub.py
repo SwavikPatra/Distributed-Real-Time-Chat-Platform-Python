@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 
 log = logging.getLogger(__name__)
 
 SEND_BUFFER = 64
 BROADCAST_QUEUE_DEPTH = 256
+PRESENCE_PUBLISH_INTERVAL = 1
 
 
 class Hub:
@@ -16,7 +18,9 @@ class Hub:
         self.rooms: dict[str, set] = {}
         self.queue: asyncio.Queue = asyncio.Queue()
         self.dirty: set[str] = set()
+        self.last_sent: dict[str, list[str]] = {}
         self.task = asyncio.create_task(self._run())
+        self.presence_task = asyncio.create_task(self._flush_presence())
 
     async def _run(self) -> None:
         while True:
@@ -87,10 +91,24 @@ class Hub:
     def mark_dirty(self, group_id: str) -> None:
         self.dirty.add(group_id)
 
+    async def _flush_presence(self) -> None:
+        while True:
+            await asyncio.sleep(PRESENCE_PUBLISH_INTERVAL)
+            groups = tuple(self.dirty)
+            self.dirty.clear()
+            for group_id in groups:
+                online = await self.bus.online_users(group_id)
+                if online == self.last_sent.get(group_id):
+                    continue
+                self.last_sent[group_id] = online
+                frame = {"type": "presence", "group_id": group_id, "online": online}
+                await self.bus.publish(group_id, json.dumps(frame, separators=(",", ":")).encode())
+
     async def close(self) -> None:
-        self.task.cancel()
-        try:
-            await self.task
-        except asyncio.CancelledError:
-            pass
+        for task in (self.task, self.presence_task):
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
         self.rooms.clear()
