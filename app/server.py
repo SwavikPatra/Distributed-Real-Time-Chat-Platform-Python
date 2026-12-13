@@ -3,30 +3,49 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 
 from app.config import Config
 from app.db import create_pool, run_migrations
+from app.middleware.cors import CorsMiddleware
+from app.middleware.serverid import ServerIdMiddleware
+from app.user.routes import create_router as create_user_router
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    config = Config.from_env()
-    app.state.config = config
-    pool = await create_pool(config.db_url)
-    app.state.pool = pool
-    await run_migrations(pool)
-    try:
-        yield
-    finally:
-        await pool.close()
+def make_lifespan(config: Config):
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        pool = await create_pool(config.db_url)
+        app.state.pool = pool
+        await run_migrations(pool)
+        try:
+            yield
+        finally:
+            await pool.close()
+
+    return lifespan
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Distributed Real-Time Chat Platform", lifespan=lifespan)
+    config = Config.from_env()
+    app = FastAPI(
+        title="Distributed Real-Time Chat Platform", lifespan=make_lifespan(config)
+    )
+    app.state.config = config
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code, content={"error": exc.detail}, headers=exc.headers
+        )
+
+    app.add_middleware(ServerIdMiddleware, server_id=config.server_id)
+    app.add_middleware(CorsMiddleware)
 
     @app.get("/health")
     async def health() -> dict[str, bool]:
         return {"ok": True}
 
+    app.include_router(create_user_router())
     return app
