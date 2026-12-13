@@ -8,6 +8,8 @@ from fastapi.responses import JSONResponse
 
 from app.config import Config
 from app.db import create_pool, run_migrations
+from app.group.routes import create_router as create_group_router
+from app.message.routes import create_router as create_message_router
 from app.middleware.cors import CorsMiddleware
 from app.middleware.serverid import ServerIdMiddleware
 from app.user.routes import create_router as create_user_router
@@ -48,4 +50,6 @@ def create_app() -> FastAPI:
         return {"ok": True}
 
     app.include_router(create_user_router())
+    app.include_router(create_group_router())
+    app.include_router(create_message_router())
     return app
