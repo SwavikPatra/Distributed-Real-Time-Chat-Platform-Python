@@ -104,6 +104,14 @@ class Hub:
                 frame = {"type": "presence", "group_id": group_id, "online": online}
                 await self.bus.publish(group_id, json.dumps(frame, separators=(",", ":")).encode())
 
+    async def drain(self) -> None:
+        clients: set = set()
+        for room in tuple(self.rooms.values()):
+            clients |= set(room)
+        await asyncio.gather(
+            *(client.force_close() for client in clients), return_exceptions=True
+        )
+
     async def close(self) -> None:
         for task in (self.task, self.presence_task):
             task.cancel()

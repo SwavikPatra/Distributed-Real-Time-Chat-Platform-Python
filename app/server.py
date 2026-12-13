@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -16,6 +18,9 @@ from app.middleware.serverid import ServerIdMiddleware
 from app.user.routes import create_router as create_user_router
 from app.ws.handler import create_router as create_ws_router
 from app.ws.hub import Hub
+
+log = logging.getLogger(__name__)
+SHUTDOWN_TIMEOUT = 15
 
 
 def make_lifespan(config: Config):
@@ -34,6 +39,10 @@ def make_lifespan(config: Config):
         try:
             yield
         finally:
+            try:
+                await asyncio.wait_for(hub.drain(), timeout=SHUTDOWN_TIMEOUT)
+            except TimeoutError:
+                log.warning("shutdown: timed out draining websocket clients")
             await hub.close()
             await bus.close()
             await pool.close()
