@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from app.bus import Bus
 from app.config import Config
 from app.db import create_pool, run_migrations
 from app.group.routes import create_router as create_group_router
@@ -21,9 +22,15 @@ def make_lifespan(config: Config):
         pool = await create_pool(config.db_url)
         app.state.pool = pool
         await run_migrations(pool)
+        bus = Bus(config.redis_addr)
+        await bus.ping()
+        app.state.bus = bus
+        app.state.dispatch = lambda group_id, payload: None
+        bus.subscribe(lambda group_id, payload: app.state.dispatch(group_id, payload))
         try:
             yield
         finally:
+            await bus.close()
             await pool.close()
 
     return lifespan
