@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 import time
 
@@ -71,7 +72,9 @@ class Bus:
                     channel = channel.decode()
                 group_id = channel.removeprefix(CHANNEL_PREFIX)
                 if self._handler is not None:
-                    self._handler(group_id, message["data"])
+                    result = self._handler(group_id, message["data"])
+                    if inspect.isawaitable(result):
+                        await result
         finally:
             self._pubsub = None
             await pubsub.aclose()

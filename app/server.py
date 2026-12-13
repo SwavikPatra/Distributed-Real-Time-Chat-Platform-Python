@@ -14,6 +14,8 @@ from app.message.routes import create_router as create_message_router
 from app.middleware.cors import CorsMiddleware
 from app.middleware.serverid import ServerIdMiddleware
 from app.user.routes import create_router as create_user_router
+from app.ws.handler import create_router as create_ws_router
+from app.ws.hub import Hub
 
 
 def make_lifespan(config: Config):
@@ -25,11 +27,14 @@ def make_lifespan(config: Config):
         bus = Bus(config.redis_addr)
         await bus.ping()
         app.state.bus = bus
-        app.state.dispatch = lambda group_id, payload: None
+        hub = Hub(bus, config.server_id)
+        app.state.hub = hub
         bus.subscribe(lambda group_id, payload: app.state.dispatch(group_id, payload))
+        app.state.dispatch = hub.dispatch
         try:
             yield
         finally:
+            await hub.close()
             await bus.close()
             await pool.close()
 
@@ -59,4 +64,5 @@ def create_app() -> FastAPI:
     app.include_router(create_user_router())
     app.include_router(create_group_router())
     app.include_router(create_message_router())
+    app.include_router(create_ws_router())
     return app
