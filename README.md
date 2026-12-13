@@ -121,16 +121,18 @@ python -m compileall -q app loadtest
 pytest -q
 ```
 
-46 tests across steps 0–9 cover auth, groups/history, Redis fan-out and reconnect, the WS hub,
-presence/typing, contract parity, 3-worker behavior and graceful shutdown, and a 100-connection
-load run. Load metrics are written by `python -m loadtest.load --url http://localhost:8001
---counts 100,1000,5000,10000`.
+49 tests across steps 0–10 cover auth, groups/history, Redis fan-out and reconnect, the WS hub,
+presence/typing, contract parity, 3-worker behavior and graceful shutdown, load-script behavior,
+and docs. Two load generators are included: `loadtest/load.py` (asyncio, one-shot echoes) and
+`loadtest/locustfile.py` (Locust, REST + WS tasks). Actual measured numbers and limits are in
+[`loadtest/RESULTS.md`](loadtest/RESULTS.md).
 
 ## Honest limitations
 
 - **50K / p99 299 ms / 0 % loss was measured on the Go implementation.** The only Python numbers
-  available are a local 100-connection run (0 % loss, p50 ≈ 385 ms, p99 ≈ 574 ms, one machine,
-  three uvicorn workers). Nothing above 100 connections has been claimed here.
+  available are local runs: 100 one-shot echoes (p50 ≈ 385 ms, p99 ≈ 574 ms) and 100/500-user
+  Locust runs with 0% failures (p99 17 ms / 50 ms, see `loadtest/RESULTS.md`) on one machine with
+  three uvicorn workers. The 1K Locust tier was generator-CPU-bound and is not claimed.
 - The Go load balancer was deliberately not ported. Use `uvicorn --workers 3` and add nginx only if
   you need a single public port / TLS termination.
 - Redis pub/sub is fire-and-forget. Clients recover via history backfill after a disconnect;
